@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+::selection {
+  background-color: #facc15;
+  color: #111111;
+}
+
 html {
   scroll-behavior: smooth;
 }
