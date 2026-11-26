@@ -3,6 +3,9 @@ import { COMMERCIAL_PLANS } from './commercialPlans.mjs';
 // Consulta somente a configuração pública aprovada; nunca usa checkout alternativo.
 export const PROMO_API = 'https://app.dropealy.com/api/public/promo-creator';
 export const NORMAL_PRICES = Object.freeze({ trial: COMMERCIAL_PLANS.trial.priceCents, master: COMMERCIAL_PLANS.master.priceCents });
+export const CASH_OFFER_SLUG = 'fornecedor';
+// Public Perfect Pay referral identifiers from this storefront's approved offer.
+const CASH_OFFER_REFERRALS = { trial: 'PPA25X5E', master: 'PPA25X5D' };
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CHECKOUT = /^https:\/\/(?:checkout\.(?:perfectpay\.com\.br|centerpag\.com)\/pay\/|pay\.pagamentorevealy\.com\/)[A-Za-z0-9_-]+\/?(?:\?[\x21-\x22\x24-\x5b\x5d-\x7e]*)?$/;
 
@@ -29,12 +32,13 @@ export function normalizeCoupon(value) {
 }
 
 /** Only one coupon parameter is an explicit intent; repeated aliases are ambiguous. */
-export function couponFromSearch(search) {
+export function couponFromSearch(search, whenAbsent = '') {
   if (typeof search !== 'string') return '';
   const values = [];
   for (const [key, value] of new URLSearchParams(search)) {
     if (['cupom', 'coupon', 'coupon_code'].includes(key.toLowerCase())) values.push(value);
   }
+  if (!values.length) return whenAbsent;
   if (values.length !== 1) return '';
   const code = normalizeCoupon(values[0]);
   return /^[A-Z0-9_-]{2,30}$/.test(code) ? code : '';
@@ -85,6 +89,17 @@ function validateOffer(offer, coupon) {
 /** An old coupon identifier alone never enables a promotional offer. */
 export function couponIsAvailable(data) {
   return data?.offer?.mode === 'coupon' && data.offer.coupon_enabled === true && completeDiscount(data.offer, data.coupon);
+}
+
+export function isCashOnlyOffer(data) {
+  if (data?.slug !== CASH_OFFER_SLUG || data.offer?.coupon_tier !== 200 || !couponIsAvailable(data)) return false;
+  const { trial_cents, master_cents, checkout } = data.offer.discount;
+  if (trial_cents !== 19700 || master_cents !== 29700) return false;
+  return Object.entries(CASH_OFFER_REFERRALS).every(([plan, referral]) => {
+    const url = new URL(checkout[plan]);
+    const refs = url.searchParams.getAll('ref');
+    return url.hostname === 'checkout.perfectpay.com.br' && refs.length === 1 && refs[0] === referral;
+  });
 }
 
 /** Only the published coupon blocks expose entry; a saved code alone is not a mode. */

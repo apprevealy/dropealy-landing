@@ -169,6 +169,51 @@ test('URL válida aplica a oferta aprovada e mostra parcelas reais no cartão Ma
   assert.ok(fetches.every(item => item.options.credentials === 'omit' && item.options.cache === 'no-store'));
 });
 
+function cashOfferFixture(slug = 'fornecedor') {
+  const data = offer(slug);
+  data.offer.coupon_tier = 200;
+  data.offer.discount.master_installment_cents = 2982;
+  data.offer.discount.checkout = {
+    trial: 'https://checkout.perfectpay.com.br/pay/TEST_TRIAL?ref=PPA25X5E',
+    master: 'https://checkout.perfectpay.com.br/pay/TEST_MASTER?ref=PPA25X5D',
+  };
+  return data;
+}
+
+test('a página selecionada aplica o bloco publicado e mostra somente os dois preços à vista', async () => {
+  current = cashOfferFixture();
+  await mount('/fornecedor?utm_source=live');
+  for (const url of ['/fornecedor?utm_source=live', '/fornecedor/?CUPOM=PRESENTE50']) {
+    await navigate(url);
+    assert.match(normalized(host.querySelector('.coupon-applied-bar')), /APLICADO/);
+    assert.equal(price().querySelector('strong').textContent, 'R$ 297');
+    assert.equal(trial().querySelector('.pricing-card__price strong').textContent, 'R$ 197');
+    assert.equal(host.querySelector('#planos s'), null);
+    assert.doesNotMatch(host.textContent, /12x de|Total no parcelamento|R\$ (?:29,82|357,84|497|247)/);
+    for (const plan of ['trial', 'master']) {
+      assert.equal(host.querySelector(`[data-checkout-plan="${plan}"]`).getAttribute('href'), current.offer.discount.checkout[plan]);
+    }
+  }
+  assert.ok(commits.filter(c => c.status === 'loading').every(c => !/R\$/.test(c.master)));
+});
+
+test('outra atribuição, outro slug e um cupom explícito inválido não recebem o padrão da página', async () => {
+  current = cashOfferFixture();
+  await mount('/fornecedor?CUPOM=ERRADO');
+  normal();
+  await navigate('/fornecedor?coupon=PRESENTE50&cupom=PRESENTE50');
+  normal();
+  current.offer.discount.checkout.master = checkout('OUTRO_PARCEIRO');
+  await navigate('/fornecedor/');
+  normal();
+  current = cashOfferFixture('outra-loja');
+  await navigate('/outra-loja');
+  normal();
+  await navigate('/outra-loja?cupom=PRESENTE50');
+  discounted('R$ 29,82');
+  assert.ok(host.querySelector('#planos s'));
+});
+
 function startupFixture(outcome = { ok: true, data: structuredClone(current) }, pending = false) {
   let resolve;
   const record = { version: 1, slug: 'fornecedor', pathname: '/fornecedor', coupon: 'PRESENTE50',
@@ -287,11 +332,11 @@ test('editar cupom vindo do head não é desfeito por foco ou rastreamento, e ch
   normal();
 });
 
-test('sem cupom, carregamento lento preserva a apresentação normal sem placeholder novo', async () => {
+test('em outro parceiro sem cupom, carregamento lento preserva a apresentação normal', async () => {
   globalThis.fetch = (url, options) => new Promise((resolve, reject) => {
     options.signal.addEventListener('abort', () => reject(new DOMException('abort', 'AbortError')), { once: true });
   });
-  await mount('/fornecedor');
+  await mount('/outra-loja');
   assert.equal(host.querySelector('.pricing-card__price--loading'), null);
   assert.match(normalized(price()), /49,90/);
   assert.match(normalized(trial()), /R\$ 247/);

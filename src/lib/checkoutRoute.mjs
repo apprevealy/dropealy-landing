@@ -1,4 +1,4 @@
-import { couponIsAvailable, isValidSlug, NORMAL_PRICES, promoRevision } from './promoCreator.mjs';
+import { couponIsAvailable, isCashOnlyOffer, isValidSlug, NORMAL_PRICES, promoRevision } from './promoCreator.mjs';
 import { COMMERCIAL_PLANS } from './commercialPlans.mjs';
 
 export const RESERVED_ROUTES = new Set([
@@ -37,9 +37,10 @@ export function publicPrices(state) {
 
 /** Installments come only from the approved checkout, never from dividing its cash price. */
 export function publicMasterPayment(state) {
-  const installmentCents = hasAppliedCoupon(state)
-    ? state.data.offer.discount.master_installment_cents ?? null
-    : COMMERCIAL_PLANS.master.installmentCents;
+  let installmentCents = COMMERCIAL_PLANS.master.installmentCents;
+  if (hasAppliedCoupon(state)) {
+    installmentCents = isCashOnlyOffer(state.data) ? null : state.data.offer.discount.master_installment_cents ?? null;
+  }
   return {
     installmentCount: COMMERCIAL_PLANS.master.installmentCount,
     installmentCents,

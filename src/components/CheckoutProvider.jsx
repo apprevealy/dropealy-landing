@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { couponEntryIsVisible, couponFromSearch, couponIsAvailable, couponMatches, fetchPublishedPromo, normalizeCoupon, NORMAL_PRICES, promoRevision } from '../lib/promoCreator.mjs'
+import { CASH_OFFER_SLUG, couponEntryIsVisible, couponFromSearch, couponIsAvailable, couponMatches, fetchPublishedPromo, isCashOnlyOffer, normalizeCoupon, NORMAL_PRICES, promoRevision } from '../lib/promoCreator.mjs'
 import { checkoutMessage, checkoutProps, checkoutRoute, hasAppliedCoupon, publicMasterPayment, publicPrices } from '../lib/checkoutRoute.mjs'
 import { consumeInitialPromo, discardPreviousInitialPromo, fetchInitialPromo, initialPromoSnapshot } from '../lib/initialPromo.mjs'
 
@@ -36,12 +36,14 @@ export function CheckoutProvider({ children }) {
   const location = useSyncExternalStore(subscribeLocation, getLocation, getServerLocation)
   const separator = location.indexOf('?')
   const pathname = separator < 0 ? location : location.slice(0, separator)
-  const urlCoupon = couponFromSearch(separator < 0 ? '' : location.slice(separator))
+  const couponIntent = couponFromSearch(separator < 0 ? '' : location.slice(separator), null)
+  const urlCoupon = couponIntent || ''
+  const usePageCoupon = couponIntent === null && checkoutRoute(pathname).slug === CASH_OFFER_SLUG
   // Tracking-only changes must not reapply a coupon the shopper removed.
-  return <CheckoutSession key={`${pathname}:${urlCoupon}`} pathname={pathname} urlCoupon={urlCoupon}>{children}</CheckoutSession>
+  return <CheckoutSession key={`${pathname}:${usePageCoupon ? '@published' : urlCoupon}`} pathname={pathname} urlCoupon={urlCoupon} usePageCoupon={usePageCoupon}>{children}</CheckoutSession>
 }
 
-function CheckoutSession({ pathname, urlCoupon, children }) {
+function CheckoutSession({ pathname, urlCoupon, usePageCoupon, children }) {
   const route = checkoutRoute(pathname)
   const [initial] = useState(() => {
     const snapshot = route.kind === 'partner' ? initialPromoSnapshot(route.slug, pathname, urlCoupon) : null
@@ -59,6 +61,7 @@ function CheckoutSession({ pathname, urlCoupon, children }) {
       : 'O cupom não está disponível nesta página. Os valores normais foram mantidos.' : '')
   const active = useRef(false)
   const resultRef = useRef(result)
+  const lastCashOffer = useRef(isCashOnlyOffer(initial.snapshot?.data))
   const appliedRef = useRef(couponAppliedRevision)
   const startupComplete = useRef(Boolean(initial.snapshot))
   const editRevision = useRef(0)
@@ -89,6 +92,7 @@ function CheckoutSession({ pathname, urlCoupon, children }) {
         : await fetchInitialPromo(route.slug, { pathname, coupon: urlCoupon, signal: controller.signal })
       const data = loaded.data
       if (!active.current || id !== sequence.current || controller.signal.aborted) return null
+      lastCashOffer.current = isCashOnlyOffer(data)
       startupComplete.current = true
       consumeInitialPromo(loaded.bootstrap)
       if (previous?.data && promoRevision(previous.data) !== promoRevision(data)) {
@@ -103,14 +107,16 @@ function CheckoutSession({ pathname, urlCoupon, children }) {
         setNotice('Os planos foram atualizados. Confira os valores antes de continuar.')
       }
       const next = { slug: route.slug, status: 'ready', data, checking: false }
-      // A URL can select only this page's approved offer, once per explicit intent.
-      if (!urlCouponHandled.current) {
+      // A bare storefront link may use its published coupon until the shopper edits it.
+      const defaultCoupon = usePageCoupon && editRevision.current === 0 && isCashOnlyOffer(data)
+      if (!urlCouponHandled.current || (defaultCoupon && !appliedRef.current)) {
         urlCouponHandled.current = true
-        if (couponMatches(data, urlCoupon)) {
+        const requestedCoupon = defaultCoupon ? data.coupon : urlCoupon
+        if (couponMatches(data, requestedCoupon)) {
           const revision = promoRevision(data)
           appliedRef.current = revision
           setCouponAppliedRevision(revision)
-          setCouponInput(normalizeCoupon(urlCoupon))
+          setCouponInput(normalizeCoupon(requestedCoupon))
           setCouponMessage('Cupom aplicado.')
           setNotice('')
         } else if (urlCoupon && couponEntryIsVisible(data)) {
@@ -134,7 +140,7 @@ function CheckoutSession({ pathname, urlCoupon, children }) {
     } finally {
       if (request.current === controller) request.current = null
     }
-  }, [route.kind, route.slug, pathname, resetApplied, urlCoupon])
+  }, [route.kind, route.slug, pathname, resetApplied, urlCoupon, usePageCoupon])
 
   useEffect(() => {
     active.current = true
@@ -237,8 +243,9 @@ function CheckoutSession({ pathname, urlCoupon, children }) {
       : result?.slug === route.slug
         ? { route, status: result.status, data: result.data, checking: result.checking }
         : { route, status: 'loading', data: null }
-  const initialCouponPending = state.route.kind === 'partner' && Boolean(urlCoupon) && state.status === 'loading'
-  const value = { ...state, couponInput, couponAppliedRevision, couponMessage, notice, editCoupon, applyCoupon, navigate, initialCouponPending }
+  const initialCouponPending = state.route.kind === 'partner' && (Boolean(urlCoupon) || usePageCoupon) && state.status === 'loading'
+  const priceUnavailable = (usePageCoupon || lastCashOffer.current) && ['error', 'not_found'].includes(state.status)
+  const value = { ...state, couponInput, couponAppliedRevision, couponMessage, notice, editCoupon, applyCoupon, navigate, initialCouponPending, priceUnavailable }
   return <CheckoutContext.Provider value={value}>{children}</CheckoutContext.Provider>
 }
 
@@ -258,7 +265,13 @@ export function useCheckout() {
 export function usePricing() {
   const state = useContext(CheckoutContext)
   if (!state) throw new Error('CheckoutProvider não configurado.')
-  return { prices: publicPrices(state), normalPrices: NORMAL_PRICES, couponApplied: hasAppliedCoupon(state), masterPayment: publicMasterPayment(state), initialCouponPending: Boolean(state.initialCouponPending) }
+  const couponApplied = hasAppliedCoupon(state)
+  return {
+    prices: publicPrices(state), normalPrices: NORMAL_PRICES, couponApplied,
+    showOriginalPrices: couponApplied && !isCashOnlyOffer(state.data),
+    masterPayment: publicMasterPayment(state), initialCouponPending: Boolean(state.initialCouponPending),
+    priceStatus: state.initialCouponPending ? 'Aplicando seu cupom…' : state.priceUnavailable ? 'Preço indisponível' : '',
+  }
 }
 
 export function CouponControl() {
