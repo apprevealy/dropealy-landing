@@ -691,7 +691,7 @@ body {
   align-items: baseline;
   column-gap: 7px;
 }
-.pricing-card__price--master.pricing-card__price--promotional strong { font-size: clamp(36px, 4vw, 44px); }
+.pricing-card__price--master.pricing-card__price--promotional:not(.pricing-card__price--cash) strong { font-size: clamp(36px, 4vw, 44px); }
 .pricing-card__price--master.pricing-card__price--promotional span { font-size: 20px; }
 .pricing-card--coupon { box-shadow: inset 0 0 38px rgba(245,158,43,.1), 0 0 48px rgba(245,158,43,.24); }
 

@@ -187,6 +187,7 @@ test('a página selecionada aplica o bloco publicado e mostra somente os dois pr
     await navigate(url);
     assert.match(normalized(host.querySelector('.coupon-applied-bar')), /APLICADO/);
     assert.equal(price().querySelector('strong').textContent, 'R$ 297');
+    assert.ok(price().classList.contains('pricing-card__price--cash'));
     assert.equal(trial().querySelector('.pricing-card__price strong').textContent, 'R$ 197');
     assert.equal(host.querySelector('#planos s'), null);
     assert.doesNotMatch(host.textContent, /12x de|Total no parcelamento|R\$ (?:29,82|357,84|497|247)/);
@@ -195,6 +196,32 @@ test('a página selecionada aplica o bloco publicado e mostra somente os dois pr
     }
   }
   assert.ok(commits.filter(c => c.status === 'loading').every(c => !/R\$/.test(c.master)));
+});
+
+test('o cupom aplicado acompanha a barra de endereço ao entrar, editar e reaplicar', async () => {
+  current = cashOfferFixture();
+  const historyLength = win.history.length;
+  await mount('/fornecedor?utm_source=live#planos');
+  const address = () => new URL(win.location.href);
+  assert.equal(address().searchParams.get('CUPOM'), 'PRESENTE50');
+  assert.equal(address().searchParams.get('utm_source'), 'live');
+  assert.equal(address().hash, '#planos');
+  await setInput('ERRADO');
+  await submitCoupon();
+  assert.equal(address().searchParams.has('CUPOM'), false);
+  assert.equal(host.querySelector('#dropealy-coupon').value, 'ERRADO');
+  await setInput('presente50');
+  await submitCoupon();
+  assert.equal(address().search, '?utm_source=live&CUPOM=PRESENTE50');
+  assert.equal(address().hash, '#planos');
+  assert.equal(win.history.length, historyLength);
+  await navigate('/fornecedor/?cupom=presente50&x=1#planos');
+  assert.equal(address().search, '?x=1&CUPOM=PRESENTE50');
+  current.offer.coupon_enabled = false;
+  await act(async () => win.dispatchEvent(new win.Event('focus')));
+  await flush();
+  assert.equal(address().search, '?x=1');
+  assert.equal(host.querySelector('.coupon-applied-bar'), null);
 });
 
 test('outra atribuição, outro slug e um cupom explícito inválido não recebem o padrão da página', async () => {
@@ -209,6 +236,7 @@ test('outra atribuição, outro slug e um cupom explícito inválido não recebe
   current = cashOfferFixture('outra-loja');
   await navigate('/outra-loja');
   normal();
+  assert.equal(win.location.search, '');
   await navigate('/outra-loja?cupom=PRESENTE50');
   discounted('R$ 29,82');
   assert.ok(host.querySelector('#planos s'));

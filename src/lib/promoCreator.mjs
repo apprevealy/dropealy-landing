@@ -31,12 +31,16 @@ export function normalizeCoupon(value) {
   return normalized.length <= 128 ? normalized : '';
 }
 
+export function isCouponParameter(key) {
+  return ['cupom', 'coupon', 'coupon_code'].includes(key.toLowerCase());
+}
+
 /** Only one coupon parameter is an explicit intent; repeated aliases are ambiguous. */
 export function couponFromSearch(search, whenAbsent = '') {
   if (typeof search !== 'string') return '';
   const values = [];
   for (const [key, value] of new URLSearchParams(search)) {
-    if (['cupom', 'coupon', 'coupon_code'].includes(key.toLowerCase())) values.push(value);
+    if (isCouponParameter(key)) values.push(value);
   }
   if (!values.length) return whenAbsent;
   if (values.length !== 1) return '';

@@ -41,7 +41,7 @@ function CrownIcon() {
 
 export default function Features() {
   const getCheckoutProps = useCheckout()
-  const { prices, normalPrices, couponApplied, showOriginalPrices, masterPayment, initialCouponPending, priceStatus } = usePricing()
+  const { prices, normalPrices, couponApplied, cashOnly, showOriginalPrices, masterPayment, initialCouponPending, priceStatus } = usePricing()
   const [openIndex, setOpenIndex] = useState(-1)
   const [currentStep, setCurrentStep] = useState(0)
   const [deliveryCardIndex, setDeliveryCardIndex] = useState(0)
@@ -692,7 +692,7 @@ export default function Features() {
                   <span>use para sempre</span>
                 </h4>
                 {priceStatus ? <div className="pricing-card__price pricing-card__price--master pricing-card__price--loading" aria-busy={initialCouponPending || undefined}><span>{priceStatus}</span></div> : <>
-                <div className={`pricing-card__price pricing-card__price--master${couponApplied ? ' pricing-card__price--promotional' : ''}`}>
+                <div className={`pricing-card__price pricing-card__price--master${couponApplied ? ' pricing-card__price--promotional' : ''}${cashOnly ? ' pricing-card__price--cash' : ''}`}>
                   {masterPayment.installmentCents !== null ? <span>{masterPayment.installmentCount}x de</span> : null}
                   <strong>{commercialPrice(masterPayment.installmentCents ?? prices.master)}</strong>
                 </div>

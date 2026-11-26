@@ -1,11 +1,35 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { CASH_OFFER_SLUG, couponEntryIsVisible, couponFromSearch, couponIsAvailable, couponMatches, fetchPublishedPromo, isCashOnlyOffer, normalizeCoupon, NORMAL_PRICES, promoRevision } from '../lib/promoCreator.mjs'
+import { CASH_OFFER_SLUG, couponEntryIsVisible, couponFromSearch, couponIsAvailable, couponMatches, fetchPublishedPromo, isCashOnlyOffer, isCouponParameter, normalizeCoupon, NORMAL_PRICES, promoRevision } from '../lib/promoCreator.mjs'
 import { checkoutMessage, checkoutProps, checkoutRoute, hasAppliedCoupon, publicMasterPayment, publicPrices } from '../lib/checkoutRoute.mjs'
 import { consumeInitialPromo, discardPreviousInitialPromo, fetchInitialPromo, initialPromoSnapshot } from '../lib/initialPromo.mjs'
 
 export const CheckoutContext = createContext(null)
 const LOCATION_EVENT = 'dropealy:location-change'
 const REFRESH_MS = 30_000
+// Replacing the displayed coupon URL is not a new coupon entry or a new checkout session.
+const reflectedLocations = new WeakMap()
+const couponLocationKey = url => JSON.stringify([url.pathname, couponFromSearch(url.search, null)])
+const getLocation = () => {
+  const reflected = reflectedLocations.get(window)
+  return reflected?.key === couponLocationKey(window.location)
+    ? reflected.intent : window.location.pathname + window.location.search
+}
+
+function reflectCouponInAddress(pathname, coupon) {
+  const url = new URL(window.location.href)
+  if (url.pathname !== pathname) return
+  const keys = [...url.searchParams.keys()].filter(isCouponParameter)
+  if (coupon ? keys.length === 1 && keys[0] === 'CUPOM' && url.searchParams.get('CUPOM') === coupon : keys.length === 0) return
+  const intent = getLocation()
+  for (const key of keys) url.searchParams.delete(key)
+  if (coupon) url.searchParams.set('CUPOM', coupon)
+  reflectedLocations.set(window, { key: couponLocationKey(url), intent })
+  try {
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  } catch {
+    reflectedLocations.delete(window)
+  }
+}
 
 // A navegação atual usa links normais. Também cobre voltar/avançar e History API.
 function subscribeLocation(notify) {
@@ -20,16 +44,19 @@ function subscribeLocation(notify) {
   const replace = wrap(originalReplace)
   window.history.pushState = push
   window.history.replaceState = replace
-  window.addEventListener('popstate', notify)
-  window.addEventListener(LOCATION_EVENT, notify)
+  const onLocationChange = () => {
+    if (reflectedLocations.get(window)?.key !== couponLocationKey(window.location)) reflectedLocations.delete(window)
+    notify()
+  }
+  window.addEventListener('popstate', onLocationChange)
+  window.addEventListener(LOCATION_EVENT, onLocationChange)
   return () => {
-    window.removeEventListener('popstate', notify)
-    window.removeEventListener(LOCATION_EVENT, notify)
+    window.removeEventListener('popstate', onLocationChange)
+    window.removeEventListener(LOCATION_EVENT, onLocationChange)
     if (window.history.pushState === push) window.history.pushState = originalPush
     if (window.history.replaceState === replace) window.history.replaceState = originalReplace
   }
 }
-const getLocation = () => `${window.location.pathname}${window.location.search}`
 const getServerLocation = () => '/'
 
 export function CheckoutProvider({ children }) {
@@ -245,6 +272,15 @@ function CheckoutSession({ pathname, urlCoupon, usePageCoupon, children }) {
         : { route, status: 'loading', data: null }
   const initialCouponPending = state.route.kind === 'partner' && (Boolean(urlCoupon) || usePageCoupon) && state.status === 'loading'
   const priceUnavailable = (usePageCoupon || lastCashOffer.current) && ['error', 'not_found'].includes(state.status)
+  const addressCoupon = hasAppliedCoupon({ ...state, couponAppliedRevision }) && isCashOnlyOffer(state.data)
+    ? normalizeCoupon(state.data.coupon) : ''
+  const previousAddressCoupon = useRef('')
+  useEffect(() => {
+    if (addressCoupon || (previousAddressCoupon.current && couponFromSearch(window.location.search) === previousAddressCoupon.current)) {
+      reflectCouponInAddress(pathname, addressCoupon)
+    }
+    previousAddressCoupon.current = addressCoupon
+  }, [pathname, addressCoupon])
   const value = { ...state, couponInput, couponAppliedRevision, couponMessage, notice, editCoupon, applyCoupon, navigate, initialCouponPending, priceUnavailable }
   return <CheckoutContext.Provider value={value}>{children}</CheckoutContext.Provider>
 }
@@ -266,9 +302,10 @@ export function usePricing() {
   const state = useContext(CheckoutContext)
   if (!state) throw new Error('CheckoutProvider não configurado.')
   const couponApplied = hasAppliedCoupon(state)
+  const cashOnly = couponApplied && isCashOnlyOffer(state.data)
   return {
     prices: publicPrices(state), normalPrices: NORMAL_PRICES, couponApplied,
-    showOriginalPrices: couponApplied && !isCashOnlyOffer(state.data),
+    cashOnly, showOriginalPrices: couponApplied && !cashOnly,
     masterPayment: publicMasterPayment(state), initialCouponPending: Boolean(state.initialCouponPending),
     priceStatus: state.initialCouponPending ? 'Aplicando seu cupom…' : state.priceUnavailable ? 'Preço indisponível' : '',
   }
