@@ -34,7 +34,7 @@ export const COMMERCIAL_PLANS = {
       { label: '6 contas Amazon', icon: 'check' },
       { label: 'Envios feitos em 3–5 dias úteis', icon: 'check' },
     ],
-    bonuses: ['Área de Membros Exclusiva com Aulas', 'Gemini Plus', 'CapCut Pro'],
+    bonuses: ['Área de Membros Exclusiva com Aulas'],
   },
 }
 

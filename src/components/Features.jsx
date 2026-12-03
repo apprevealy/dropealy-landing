@@ -162,7 +162,7 @@ export default function Features() {
       question: 'Eu recebo algum modelo ou treinamento para começar?',
       answer: (
         <span className="text-left">
-          O trimestral inclui a Área de Membros Exclusiva com Aulas. No vitalício, os bônus são a Área de Membros Exclusiva com Aulas, Gemini Plus e CapCut Pro.
+          Os planos trimestral e vitalício incluem a Área de Membros Exclusiva com Aulas.
         </span>
       ),
     },
@@ -618,22 +618,6 @@ export default function Features() {
                   <p>Aprenda a usar a ferramenta e colocar sua operação em prática.</p>
                 </div>
               </article>
-              <article className="arsenal-card arsenal-card--pink">
-                <img className="arsenal-thumb" src="/images/bonus/gemini-plus-1760x640.webp" alt="Gemini Plus para apoiar ideias e conteúdos" width="1760" height="640" loading="lazy" decoding="async" />
-                <div>
-                  <span className="arsenal-bonus"><GiftIcon /><b>Bônus do plano vitalício</b></span>
-                  <h4>Gemini Plus</h4>
-                  <p>Conte com inteligência artificial para apoiar suas ideias e conteúdos.</p>
-                </div>
-              </article>
-              <article className="arsenal-card arsenal-card--gray">
-                <img className="arsenal-thumb" src="/images/bonus/capcut-pro-1760x640.webp" alt="Acesso ao CapCut Pro" width="1760" height="640" loading="lazy" decoding="async" />
-                <div>
-                  <span className="arsenal-bonus"><GiftIcon /><b>Bônus do plano vitalício</b></span>
-                  <h4>CapCut Pro</h4>
-                  <p>Edite vídeos, adicione legendas e prepare seus conteúdos de divulgação.</p>
-                </div>
-              </article>
               <div className="arsenal-anchor">
                 <div className="arsenal-anchor__message">
                   <span className="arsenal-anchor__icon"><CrownIcon /></span>
@@ -703,7 +687,7 @@ export default function Features() {
                 </>}
                 <PlanFeatures features={COMMERCIAL_PLANS.master.features} />
                 <div className="master-bonus-box">
-                  <strong>Bônus exclusivos do vitalício</strong>
+                  <strong>Bônus incluso no vitalício</strong>
                   {COMMERCIAL_PLANS.master.bonuses.map((bonus) => <div className="master-bonus-box__item" key={bonus}>
                     <img src="/assets/check-icon.svg" alt="" aria-hidden="true" /><span>{bonus}</span>
                   </div>)}
@@ -734,7 +718,6 @@ export default function Features() {
             'Prepare e publique seus anúncios pela plataforma',
             'Acompanhe status, qualidade e tarifas estimadas',
             'Aprenda com a área de membros inclusa no trimestral e no vitalício',
-            'Use Gemini Plus e CapCut Pro, bônus exclusivos do vitalício',
           ].map((item) => (
             <li key={item} className="flex items-center gap-3 font-articulat text-sm text-white/85 sm:text-base">
               <span className="final-call__check">✓</span>
